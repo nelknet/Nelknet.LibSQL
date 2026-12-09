@@ -19,6 +19,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+## [0.2.16] - 2026-12-09
+
+### Added
+
+### Changed
+- Merge weekly Dependabot package dependency updates (#143)
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
 ## [0.2.15] - 2026-11-10
 
 ### Added
@@ -322,7 +337,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
-[Unreleased]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.15...HEAD
+
+[Unreleased]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.16...HEAD
+[0.2.16]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.13...v0.2.14
 [0.2.13]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.12...v0.2.13
