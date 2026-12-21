@@ -12,6 +12,84 @@ namespace Nelknet.LibSQL.Tests;
 public sealed class HranaHttpProtocolTests
 {
     [Fact]
+    public async Task Close_RemoteConnection_ClosesRedirectedStreamOnce()
+    {
+        using var handler = new StreamHandler();
+        using var http = new HttpClient(handler);
+        using var connection = new LibSQLConnection("Data Source=https://example.test;Auth Token=token", http);
+        connection.Open();
+
+        connection.Close();
+        connection.Dispose();
+
+        await handler.Closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, handler.RequestCount);
+        Assert.Equal(new Uri("https://node.test/db/v2/pipeline"), handler.CloseUri);
+        Assert.Equal("Bearer token", handler.Authorization);
+        AssertClose(handler.CloseBody, "first");
+    }
+
+    [Fact]
+    public async Task Dispose_ActiveBatch_ClosesWithLatestBaton()
+    {
+        using var handler = new StreamHandler { PauseSecondBatch = true };
+        using var http = new HttpClient(handler);
+        using var client = new LibSQLHttpClient("https://example.test", "", http);
+        await client.ExecuteBatchAsync(CreateSelectBatch());
+        var batch = client.ExecuteBatchAsync(CreateSelectBatch());
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        client.Dispose();
+        handler.Resume.SetResult();
+        await batch;
+
+        await handler.Closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(3, handler.RequestCount);
+        AssertClose(handler.CloseBody, "second");
+    }
+
+    private static void AssertClose(string body, string baton)
+    {
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(baton, json.RootElement.GetProperty("baton").GetString());
+        var request = Assert.Single(json.RootElement.GetProperty("requests").EnumerateArray());
+        Assert.Equal("close", request.GetProperty("type").GetString());
+    }
+
+    private sealed class StreamHandler : HttpMessageHandler
+    {
+        internal bool PauseSecondBatch { get; init; }
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Closed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int RequestCount { get; private set; }
+        internal Uri? CloseUri { get; private set; }
+        internal string? Authorization { get; private set; }
+        internal string CloseBody { get; private set; } = "";
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var number = ++RequestCount;
+            if (number == 1)
+                return new HttpResponseMessage { Content = new StringContent(SuccessResponse("first", "https://node.test/db")) };
+
+            if (number == 2 && PauseSecondBatch)
+            {
+                Started.SetResult();
+                await Resume.Task.WaitAsync(cancellationToken);
+                return new HttpResponseMessage { Content = new StringContent(SuccessResponse("second")) };
+            }
+
+            CloseUri = request.RequestUri;
+            Authorization = request.Headers.Authorization?.ToString();
+            CloseBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Closed.TrySetResult();
+            throw new HttpRequestException("The server disconnected during close.");
+        }
+    }
+
+    [Fact]
     public async Task ExecuteBatchAsync_TopLevelError_ThrowsServerMessage()
     {
         const string responseBody =

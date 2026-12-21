@@ -22,7 +22,7 @@ internal sealed class LibSQLHttpClient : IDisposable
     private readonly SemaphoreSlim _pipelineLock = new(1, 1);
     private Uri _streamBaseUri;
     private string? _baton;
-    private bool _disposed;
+    private int _disposed;
 
     public LibSQLHttpClient(string url, string authToken)
         : this(url, authToken, SharedHttpClient)
@@ -49,23 +49,16 @@ internal sealed class LibSQLHttpClient : IDisposable
     /// </summary>
     public async Task<HranaBatchResponse> ExecuteBatchAsync(HranaBatchRequest batch, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(batch);
 
         await _pipelineLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             batch.Baton = _baton;
 
-            var json = JsonSerializer.Serialize(batch, HranaJsonSerializerContext.Default.HranaBatchRequest);
-            var pipelineUri = new Uri(_streamBaseUri, "v2/pipeline");
-            using var request = new HttpRequestMessage(HttpMethod.Post, pipelineUri)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            };
-            request.Headers.Authorization = _authorization;
-
+            using var request = CreateRequest(batch, out var json);
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             
             if (!response.IsSuccessStatusCode)
@@ -213,13 +206,47 @@ internal sealed class LibSQLHttpClient : IDisposable
         return new LibSQLException($"SQL Error: {message}");
     }
 
+    private HttpRequestMessage CreateRequest(HranaBatchRequest batch, out string json)
+    {
+        json = JsonSerializer.Serialize(batch, HranaJsonSerializerContext.Default.HranaBatchRequest);
+        var pipelineUri = new Uri(_streamBaseUri, "v2/pipeline");
+        var request = new HttpRequestMessage(HttpMethod.Post, pipelineUri)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = _authorization;
+        return request;
+    }
+
     public void Dispose()
     {
-        if (_disposed)
-            return;
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            _ = CloseStreamAsync();
+    }
 
-        _disposed = true;
-        _baton = null;
+    private async Task CloseStreamAsync()
+    {
+        // The last response can change both the baton and the destination.
+        await _pipelineLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_baton is null)
+                return;
+
+            var batch = new HranaBatchRequest { Baton = _baton };
+            _baton = null;
+            batch.Requests.Add(new HranaRequest { Type = HranaTypes.Close });
+            using var request = CreateRequest(batch, out _);
+            using var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or ObjectDisposedException)
+        {
+            // If the transport fails, the server expires the stream on timeout.
+        }
+        finally
+        {
+            _pipelineLock.Release();
+        }
     }
 }
 

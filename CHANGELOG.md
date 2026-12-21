@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+- Close the remote Hrana stream after the last active request when a connection closes.
 
 ### Security
 - Update System.Text.Json to 10.0.16 for GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89.
