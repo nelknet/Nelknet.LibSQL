@@ -16,6 +16,10 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    ignore:
+      # 11.x no longer supports net8.0, which the library targets; take 10.x patches only.
+      - dependency-name: "System.Text.Json"
+        update-types: ["version-update:semver-major"]
     groups:
       microsoft:
         patterns:
