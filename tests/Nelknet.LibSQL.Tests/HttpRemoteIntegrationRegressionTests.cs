@@ -1,9 +1,48 @@
+using System.Text.Json;
+using Nelknet.LibSQL.Data.Http;
 using Nelknet.LibSQL.Data;
 
 namespace Nelknet.LibSQL.Tests;
 
 public sealed class HttpRemoteIntegrationRegressionTests
 {
+    [Fact]
+    public async Task Dispose_OpenStream_ServerAcknowledgesClose()
+    {
+        var url = Environment.GetEnvironmentVariable("LIBSQL_TEST_URL");
+        if (string.IsNullOrWhiteSpace(url))
+            return;
+
+        using var handler = new CloseObserver();
+        using var http = new HttpClient(handler);
+        var token = Environment.GetEnvironmentVariable("LIBSQL_TEST_TOKEN") ?? string.Empty;
+        using (var client = new LibSQLHttpClient(url, token, http))
+        {
+            Assert.True(await client.TestConnectionAsync());
+        }
+
+        var body = await handler.Response.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("baton").ValueKind);
+        var result = Assert.Single(json.RootElement.GetProperty("results").EnumerateArray());
+        Assert.Equal("close", result.GetProperty("response").GetProperty("type").GetString());
+    }
+
+    private sealed class CloseObserver() : DelegatingHandler(new HttpClientHandler())
+    {
+        internal TaskCompletionSource<string> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            if (json.RootElement.GetProperty("requests")[0].GetProperty("type").GetString() == "close")
+                Response.TrySetResult(await response.Content.ReadAsStringAsync(cancellationToken));
+            return response;
+        }
+    }
+
     [Fact]
     public async Task BeginInsertRollback_DoesNotPersistRow()
     {
