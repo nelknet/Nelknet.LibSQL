@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+- Report step errors and affected row counts for remote transactional batches.
 - Close the remote Hrana stream after the last active request when a connection closes.
 
 ### Security

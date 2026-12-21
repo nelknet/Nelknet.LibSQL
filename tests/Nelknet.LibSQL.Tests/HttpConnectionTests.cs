@@ -192,7 +192,7 @@ public class HttpConnectionTests
         var response = JsonSerializer.Deserialize(json, HranaJsonSerializerContext.Default.HranaBatchResponse);
 
         Assert.NotNull(response);
-        var result = response!.Results[0].Response!.Result!;
+        var result = Assert.IsAssignableFrom<HranaExecuteResponse>(response.Results[0].Response).Result!;
         using var reader = new LibSQLHttpDataReader(result);
 
         Assert.True(reader.Read());

@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 namespace Nelknet.LibSQL.Data.Http;
 
 [JsonSourceGenerationOptions(
+    AllowOutOfOrderMetadataProperties = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(HranaBatchRequest))]

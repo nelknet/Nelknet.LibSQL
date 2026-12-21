@@ -253,14 +253,16 @@ public sealed class HranaHttpProtocolTests
         Assert.Contains("constraint failed", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ExecuteTransactionalBatchAsync_Success_CountsOnlyStatementRows()
+    [Theory]
+    [InlineData("result")]
+    [InlineData("batch_result")]
+    public async Task ExecuteTransactionalBatchAsync_Success_CountsOnlyStatementRows(string field)
     {
-        const string response = """
-            {"results":[{"type":"ok","response":{"type":"batch","result":{
+        var response = $$$"""
+            {"results":[{"type":"ok","response":{"{{{field}}}":{
               "step_results":[{},{"affected_row_count":2},{"affected_row_count":3},{},null],
               "step_errors":[null,null,null,null,null]
-            }}}]}
+            },"type":"batch"}}]}
             """;
         await using var server = new ScriptedHttpServer(response);
         using var client = new LibSQLHttpClient(server.BaseUri.ToString(), string.Empty);
