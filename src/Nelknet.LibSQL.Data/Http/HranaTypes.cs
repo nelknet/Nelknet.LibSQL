@@ -103,22 +103,33 @@ internal sealed class HranaResult
 /// <summary>
 /// Represents the response portion of a Hrana result.
 /// </summary>
-internal sealed class HranaResponse
-{
-    [JsonPropertyName("type")]
-    public string Type { get; set; }
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type", IgnoreUnrecognizedTypeDiscriminators = true)]
+[JsonDerivedType(typeof(HranaExecuteResponse), HranaTypes.Execute)]
+[JsonDerivedType(typeof(HranaOkResponse), HranaTypes.Ok)]
+[JsonDerivedType(typeof(HranaTransactionResponse), HranaTypes.Batch)]
+[JsonDerivedType(typeof(HranaErrorResponse), HranaTypes.Error)]
+internal class HranaResponse;
 
+internal sealed class HranaOkResponse : HranaExecuteResponse;
+
+internal class HranaExecuteResponse : HranaResponse
+{
     [JsonPropertyName("result")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HranaQueryResult? Result { get; set; }
+}
+
+internal sealed class HranaTransactionResponse : HranaResponse
+{
+    [JsonPropertyName("result")]
+    public HranaBatchResult? Result { get; set; }
 
     [JsonPropertyName("batch_result")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public HranaBatchResult? BatchResult { get; set; }
+    public HranaBatchResult? LegacyResult { get; set; }
+}
 
-    // Error fields
+internal sealed class HranaErrorResponse : HranaResponse
+{
     [JsonPropertyName("error")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public HranaError? Error { get; set; }
 }
 

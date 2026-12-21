@@ -95,9 +95,9 @@ internal sealed class LibSQLHttpClient : IDisposable
                     throw CreateHranaException(batchResult.Error);
                 }
 
-                if (batchResult.Response?.Type == HranaTypes.Error)
+                if (batchResult.Response is HranaErrorResponse error)
                 {
-                    throw CreateHranaException(batchResult.Response.Error);
+                    throw CreateHranaException(error.Error);
                 }
             }
 

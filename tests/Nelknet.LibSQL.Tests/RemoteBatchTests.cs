@@ -104,6 +104,7 @@ namespace Nelknet.LibSQL.Tests
             };
 
             var affected = await command.ExecuteTransactionalBatchAsync(statements);
+            Assert.Equal(4, affected);
             _output.WriteLine($"Total affected rows: {affected}");
             
             // Verify all changes were committed

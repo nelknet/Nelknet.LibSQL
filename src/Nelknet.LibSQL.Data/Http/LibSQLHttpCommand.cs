@@ -90,9 +90,9 @@ internal sealed class LibSQLHttpCommand : DbCommand
         }
         
         // Handle single execute response
-        if (result.Response?.Result != null)
+        if (result.Response is HranaExecuteResponse { Result: { } query })
         {
-            return (int)result.Response.Result.AffectedRowCount;
+            return (int)query.AffectedRowCount;
         }
 
         return 0;
@@ -150,12 +150,12 @@ internal sealed class LibSQLHttpCommand : DbCommand
         }
         
         // Handle single execute response
-        if (result.Response?.Result == null)
+        if (result.Response is not HranaExecuteResponse { Result: { } query })
         {
             throw new LibSQLException("Invalid response from server");
         }
 
-        return new LibSQLHttpDataReader(result.Response.Result);
+        return new LibSQLHttpDataReader(query);
     }
 
     public override void Prepare()
@@ -350,10 +350,10 @@ internal sealed class LibSQLHttpCommand : DbCommand
             return -1;
 
         var result = response.Results[0];
-        if (result.Response?.BatchResult != null)
+        if (result.Response is HranaTransactionResponse transaction &&
+            (transaction.Result ?? transaction.LegacyResult) is { } batchResult)
         {
             // Check if all steps succeeded
-            var batchResult = result.Response.BatchResult;
             if (batchResult.StepErrors != null && batchResult.StepErrors.Any(e => e != null))
             {
                 // Find the first error
