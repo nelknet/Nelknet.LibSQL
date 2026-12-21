@@ -16,6 +16,10 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+    # System.Text.Json 11 requires a newer target than net8.0.
+    ignore:
+      - dependency-name: "System.Text.Json"
+        update-types: ["version-update:semver-major"]
     groups:
       microsoft:
         patterns:

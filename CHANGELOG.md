@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Security
+- Update System.Text.Json to 10.0.16 for GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89.
 
 ## [0.2.16] - 2026-12-09
 
