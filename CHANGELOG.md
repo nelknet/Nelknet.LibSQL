@@ -16,11 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
-- Report step errors and affected row counts for remote transactional batches.
-- Close the remote Hrana stream after the last active request when a connection closes.
 
 ### Security
-- Update System.Text.Json to 10.0.16 for GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89.
+
+## [0.2.17] - 2026-12-21
+
+### Fixed
+- Report step errors and affected row counts for remote transactional batches (#154).
+- Close the remote Hrana stream after the last active request when a connection closes (#153).
+
+### Security
+- Update System.Text.Json to 10.0.16 for GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89 (#152).
 
 ## [0.2.16] - 2026-12-09
 
@@ -341,7 +347,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
-[Unreleased]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.16...HEAD
+[Unreleased]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.17...HEAD
+[0.2.17]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/nelknet/Nelknet.LibSQL/compare/v0.2.13...v0.2.14
