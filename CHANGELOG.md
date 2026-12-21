@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+- Close the Hrana stream when a remote connection is closed or disposed. Streams were left open on the server until they timed out, and servers limit how many a database may have open (Bunny Database: 256), so many short-lived connections were refused with `429 Timed out while opening database connection`, which `Open()` reports as `LibSQLConnectionException`.
 
 ### Security
 

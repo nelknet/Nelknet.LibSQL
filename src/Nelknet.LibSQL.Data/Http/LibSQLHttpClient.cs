@@ -219,7 +219,37 @@ internal sealed class LibSQLHttpClient : IDisposable
             return;
 
         _disposed = true;
+        var baton = _baton;
         _baton = null;
+
+        // Without a close request the stream stays open on the server until it times out, and servers limit how many
+        // streams a database may have open (Bunny Database: 256), so short-lived connections under load would be
+        // refused. Sent in the background so that closing a connection does not wait for the network.
+        if (baton is not null)
+        {
+            _ = CloseStreamAsync(baton, _streamBaseUri);
+        }
+    }
+
+    /// <summary>Asks the server to close the stream. Failures are ignored: the server times the stream out anyway.</summary>
+    private async Task CloseStreamAsync(string baton, Uri streamBaseUri)
+    {
+        try
+        {
+            var batch = new HranaBatchRequest { Baton = baton };
+            batch.Requests.Add(new HranaRequest { Type = HranaTypes.Close });
+            var json = JsonSerializer.Serialize(batch, HranaJsonSerializerContext.Default.HranaBatchRequest);
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(streamBaseUri, "v2/pipeline"))
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Authorization = _authorization;
+            using var response = await _httpClient.SendAsync(request).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best effort.
+        }
     }
 }
 

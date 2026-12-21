@@ -156,6 +156,53 @@ public sealed class HranaHttpProtocolTests
             handler.AuthorizationHeaders);
     }
 
+    [Fact]
+    public async Task Dispose_OpenStream_SendsCloseWithBaton()
+    {
+        await using var server = new ScriptedHttpServer(SuccessResponse(baton: "baton-1"), SuccessResponse());
+        var client = new LibSQLHttpClient(server.BaseUri.ToString(), string.Empty);
+        await client.ExecuteBatchAsync(CreateSelectBatch());
+
+        client.Dispose();
+
+        AssertCloseSent(server, "baton-1");
+    }
+
+    [Fact]
+    public async Task Dispose_NoStream_SendsNothing()
+    {
+        await using var server = new ScriptedHttpServer(SuccessResponse(), SuccessResponse());
+        var client = new LibSQLHttpClient(server.BaseUri.ToString(), string.Empty);
+        await client.ExecuteBatchAsync(CreateSelectBatch());
+
+        client.Dispose();
+
+        await Task.Delay(200);
+        Assert.Single(server.RequestBodies);
+    }
+
+    [Fact]
+    public async Task RemoteConnection_Dispose_ClosesServerStream()
+    {
+        await using var server = new ScriptedHttpServer(SuccessResponse(baton: "baton-1"), SuccessResponse());
+
+        using (var connection = new LibSQLConnection($"Data Source={server.BaseUri}"))
+        {
+            connection.Open();
+        }
+
+        AssertCloseSent(server, "baton-1");
+    }
+
+    private static void AssertCloseSent(ScriptedHttpServer server, string baton)
+    {
+        Assert.True(SpinWait.SpinUntil(() => server.RequestBodies.Count == 2, TimeSpan.FromSeconds(5)));
+        using var document = JsonDocument.Parse(server.RequestBodies.Last());
+        Assert.Equal(baton, document.RootElement.GetProperty("baton").GetString());
+        var request = Assert.Single(document.RootElement.GetProperty("requests").EnumerateArray());
+        Assert.Equal("close", request.GetProperty("type").GetString());
+    }
+
     private static HranaBatchRequest CreateSelectBatch()
     {
         var batch = new HranaBatchRequest();
