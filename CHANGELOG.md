@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Security
+- Use NuGet Trusted Publishing for releases from version tags.
 
 ## [0.2.17] - 2026-12-21
 

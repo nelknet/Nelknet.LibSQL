@@ -90,9 +90,29 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-**Option B - Manual Workflow**:
+**Manual dispatch for an existing tag**
+
+Use the version tag as the workflow ref.
+
 ```bash
-gh workflow run release.yml -f version=0.2.0
+gh workflow run release.yml --ref v0.2.0 -f version=0.2.0
+```
+
+The `nuget` environment permits version tags only. The publish job uses GitHub OIDC and the NuGet profile `Nelkins`.
+The NuGet policy permits new versions of the three LibSQL packages under the `Nelknet` organization.
+
+**Retry after a workflow change**
+
+The retry job uses the original GitHub release assets. The retry tag points to the updated workflow for the same package version.
+
+Verify the three release assets before the retry.
+Create the retry tag on the reviewed commit.
+Dispatch the workflow with the original version.
+
+```bash
+git tag v0.2.17-nuget-retry origin/main
+git push origin refs/tags/v0.2.17-nuget-retry
+gh workflow run release.yml --ref v0.2.17-nuget-retry -f version=0.2.17
 ```
 
 ### 4. Post-Release
@@ -128,13 +148,9 @@ When updating to a new libSQL version:
 - **Version Validation**: Ensures consistency across files
 - **NuGet Publishing**: Automatic on release creation
 
-## Secrets Required
+## NuGet credentials
 
-Add these secrets to GitHub repository settings:
-- `NUGET_API_KEY`: API key for publishing to nuget.org
-  - Get your API key from: https://www.nuget.org/account/apikeys
-  - Permissions needed: "Push" and "Push new packages"
-  - Glob pattern: "Nelknet.LibSQL*"
+The publish job requests a short-lived key from NuGet. The workflow requires no stored NuGet API key.
 
 ## Labels for PRs
 
@@ -162,4 +178,4 @@ Create these labels for better automation:
 
 **Native Library Build Fails**: Check the libSQL ref exists and is valid
 
-**NuGet Push Fails**: Verify NUGET_API_KEY secret is set correctly
+If NuGet rejects a push, verify the package owner and Trusted Publishing policy.

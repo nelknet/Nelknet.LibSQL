@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+      - '!v*.*.*-nuget-retry'
   workflow_dispatch:
     inputs:
       version:
@@ -30,13 +31,15 @@ jobs:
     
     - name: Determine version
       id: version
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
       run: |
         if [[ "${{ github.event_name }}" == "push" ]]; then
           # Extract version from tag
           VERSION=${GITHUB_REF#refs/tags/v}
         else
           # Use manual input
-          VERSION="${{ inputs.version }}"
+          VERSION="$INPUT_VERSION"
         fi
         
         # Validate version format
@@ -46,6 +49,11 @@ jobs:
           exit 1
         fi
         
+        if [[ "$GITHUB_REF" != "refs/tags/v$VERSION" && "$GITHUB_REF" != "refs/tags/v$VERSION-nuget-retry" ]]; then
+          echo "The release tag must match the package version." >&2
+          exit 1
+        fi
+
         # Determine if prerelease
         if [[ "$VERSION" =~ -[a-zA-Z0-9]+$ ]] || [[ "${{ inputs.prerelease }}" == "true" ]]; then
           IS_PRERELEASE=true
@@ -53,8 +61,8 @@ jobs:
           IS_PRERELEASE=false
         fi
         
-        echo "version=$VERSION" >> $GITHUB_OUTPUT
-        echo "is_prerelease=$IS_PRERELEASE" >> $GITHUB_OUTPUT
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
         echo "📦 Version: $VERSION (prerelease: $IS_PRERELEASE)"
     
     - name: Check CHANGELOG
@@ -94,6 +102,7 @@ jobs:
         echo "✅ Project version matches release version"
   
   create-release:
+    if: "!endsWith(github.ref, '-nuget-retry')"
     needs: validate-version
     runs-on: ubuntu-latest
     permissions:
@@ -122,17 +131,19 @@ jobs:
         ' CHANGELOG.md > release_notes.md
         
         # Add installation instructions
-        echo "" >> release_notes.md
-        echo "## 📦 Installation" >> release_notes.md
-        echo "" >> release_notes.md
-        echo '```bash' >> release_notes.md
-        echo "dotnet add package Nelknet.LibSQL.Data --version $VERSION" >> release_notes.md
-        echo '```' >> release_notes.md
-        echo "" >> release_notes.md
-        echo "## 🔗 NuGet Packages" >> release_notes.md
-        echo "- [Nelknet.LibSQL.Data](https://www.nuget.org/packages/Nelknet.LibSQL.Data/$VERSION)" >> release_notes.md
-        echo "- [Nelknet.LibSQL.Data.Full](https://www.nuget.org/packages/Nelknet.LibSQL.Data.Full/$VERSION)" >> release_notes.md
-        echo "- [Nelknet.LibSQL.Bindings](https://www.nuget.org/packages/Nelknet.LibSQL.Bindings/$VERSION)" >> release_notes.md
+        {
+          echo ""
+          echo "## 📦 Installation"
+          echo ""
+          echo '```bash'
+          echo "dotnet add package Nelknet.LibSQL.Data --version $VERSION"
+          echo '```'
+          echo ""
+          echo "## 🔗 NuGet Packages"
+          echo "- [Nelknet.LibSQL.Data](https://www.nuget.org/packages/Nelknet.LibSQL.Data/$VERSION)"
+          echo "- [Nelknet.LibSQL.Data.Full](https://www.nuget.org/packages/Nelknet.LibSQL.Data.Full/$VERSION)"
+          echo "- [Nelknet.LibSQL.Bindings](https://www.nuget.org/packages/Nelknet.LibSQL.Bindings/$VERSION)"
+        } >> release_notes.md
     
     - name: Create GitHub Release
       id: create_release
@@ -145,7 +156,7 @@ jobs:
         prerelease: ${{ needs.validate-version.outputs.is_prerelease }}
         token: ${{ secrets.GITHUB_TOKEN }}
   
-  publish-nuget:
+  pack-release:
     needs: [validate-version, create-release]
     runs-on: ubuntu-latest
     permissions:
@@ -186,23 +197,49 @@ jobs:
         tag_name: v${{ needs.validate-version.outputs.version }}
         files: artifacts/*.nupkg
     
-    - name: Push to NuGet
+  publish-nuget:
+    needs: [validate-version, pack-release]
+    if: >-
+      !cancelled() && needs.validate-version.result == 'success' &&
+      (needs.pack-release.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && endsWith(github.ref, '-nuget-retry')))
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.validate-version.outputs.version }}
+    steps:
+    - name: Download the three release packages
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
-        # Push all packages
-        for package in artifacts/*.nupkg; do
-          # Skip symbol packages
-          if [[ "$package" != *.snupkg ]]; then
-            echo "📦 Pushing $package to NuGet..."
-            dotnet nuget push "$package" \
-              --api-key ${{ secrets.NUGET_API_KEY }} \
-              --source https://api.nuget.org/v3/index.json \
-              --skip-duplicate
-          fi
+        for id in Bindings Data Data.Full; do
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Nelknet.LibSQL.$id.$VERSION.nupkg" --dir artifacts
         done
-    
+
+    - name: Request a short-lived NuGet key
+      id: login
+      uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+      with:
+        user: Nelkins
+
+    - name: Push to NuGet
+      env:
+        NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+      run: |
+        for id in Bindings Data Data.Full; do
+          dotnet nuget push "artifacts/Nelknet.LibSQL.$id.$VERSION.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+        done
+
   update-changelog:
     needs: [validate-version, publish-nuget]
-    if: success()
+    if: success() && !endsWith(github.ref, '-nuget-retry')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -250,11 +287,11 @@ jobs:
           echo ""
           echo "### Security"
           echo ""
-        } > $TEMP_FILE
+        } > "$TEMP_FILE"
         # Append released versions without duplicating the previous Unreleased section
         FIRST_VERSION_LINE=$(grep -n '^## \[[0-9]' CHANGELOG.md | head -n 1 | cut -d: -f1)
-        tail -n +$FIRST_VERSION_LINE CHANGELOG.md >> $TEMP_FILE
-        mv $TEMP_FILE CHANGELOG.md
+        tail -n "+$FIRST_VERSION_LINE" CHANGELOG.md >> "$TEMP_FILE"
+        mv "$TEMP_FILE" CHANGELOG.md
     
     - name: Create Pull Request
       uses: peter-evans/create-pull-request@v8

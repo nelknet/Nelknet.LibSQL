@@ -293,14 +293,17 @@ jobs:
         run: |
           set -euo pipefail
           dispatched_after="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-          gh workflow run release.yml --ref main -f version="${{ steps.release_prep.outputs.next_version }}" -f prerelease=false
+          tag="v${{ steps.release_prep.outputs.next_version }}"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$tag" -f sha="$(git rev-parse HEAD)"
+          gh workflow run release.yml --ref "$tag" -f version="${tag#v}"
 
           run_id=""
           for _ in {1..30}; do
             sleep 10
             run_id="$(gh run list \
               --workflow release.yml \
-              --branch main \
+              --branch "$tag" \
               --event workflow_dispatch \
               --limit 20 \
               --json databaseId,createdAt \
