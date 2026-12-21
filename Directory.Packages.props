@@ -17,6 +17,6 @@
     <!-- <PackageVersion Include="System.Data.Common" Version="4.3.0" /> -->
     
     <!-- Code analyzers -->
-    <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
   </ItemGroup>
 </Project>
