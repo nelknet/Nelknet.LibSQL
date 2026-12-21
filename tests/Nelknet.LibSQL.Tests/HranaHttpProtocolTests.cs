@@ -234,6 +234,43 @@ public sealed class HranaHttpProtocolTests
             handler.AuthorizationHeaders);
     }
 
+    [Fact]
+    public async Task ExecuteTransactionalBatchAsync_StepError_ReportsServerMessage()
+    {
+        const string response = """
+            {"results":[{"type":"ok","response":{"type":"batch","result":{
+              "step_results":[{},null,null,{}],
+              "step_errors":[null,{"message":"constraint failed"},null,null]
+            }}}]}
+            """;
+        await using var server = new ScriptedHttpServer(response);
+        using var client = new LibSQLHttpClient(server.BaseUri.ToString(), string.Empty);
+        using var command = new LibSQLHttpCommand(client);
+
+        var error = await Assert.ThrowsAsync<LibSQLException>(
+            () => command.ExecuteTransactionalBatchAsync(["INSERT INTO t VALUES (NULL)"]));
+
+        Assert.Contains("constraint failed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExecuteTransactionalBatchAsync_Success_CountsOnlyStatementRows()
+    {
+        const string response = """
+            {"results":[{"type":"ok","response":{"type":"batch","result":{
+              "step_results":[{},{"affected_row_count":2},{"affected_row_count":3},{},null],
+              "step_errors":[null,null,null,null,null]
+            }}}]}
+            """;
+        await using var server = new ScriptedHttpServer(response);
+        using var client = new LibSQLHttpClient(server.BaseUri.ToString(), string.Empty);
+        using var command = new LibSQLHttpCommand(client);
+
+        var affected = await command.ExecuteTransactionalBatchAsync(["DELETE FROM a", "DELETE FROM b"]);
+
+        Assert.Equal(5, affected);
+    }
+
     private static HranaBatchRequest CreateSelectBatch()
     {
         var batch = new HranaBatchRequest();
